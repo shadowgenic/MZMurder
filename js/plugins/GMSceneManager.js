@@ -170,8 +170,8 @@
     // --- 3. マップツリー描画 ---
     Scene_Map.prototype.drawGmMapTree = function() {
         this.removeGmMapTree();
-        this._gmOverlay = new Sprite(new Bitmap(1920, 1080));
-        this._gmOverlay.bitmap.fillRect(0, 55, 1920, 1025, "rgba(0,0,0,0.85)");
+        this._gmOverlay = new Sprite(new Bitmap(Graphics.width, Graphics.height));
+        this._gmOverlay.bitmap.fillRect(0, 55, Graphics.width, Graphics.height - 55, "rgba(0,0,0,0.85)");
         const tabIndex = this.children.indexOf(this._tabGroup);
         if (tabIndex >= 0) this.addChildAt(this._gmOverlay, tabIndex);
         else this.addChild(this._gmOverlay);

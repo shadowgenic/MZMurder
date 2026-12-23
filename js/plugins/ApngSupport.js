@@ -25,7 +25,7 @@
 (() => {
     "use strict";
 
-    const TARGET_PATTERN = /img\/pictures\//i;
+    const TARGET_PATTERN = /img(?:2x|HiDPI)?\/pictures\//i;
     const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
     const animations = new Set();
@@ -159,6 +159,9 @@
             const i = this.index;
             const f = this.frames[i];
 
+            // APNGのフレーム矩形と退避データは素材の実ピクセル単位。
+            ctx.save();
+            ctx.resetTransform();
             // 前フレームの後始末
             if (i === 0) {
                 ctx.clearRect(0, 0, bitmap._canvas.width, bitmap._canvas.height);
@@ -176,6 +179,7 @@
             }
             if (f.blend === 0) ctx.clearRect(f.x, f.y, f.width, f.height);
             ctx.drawImage(this.images[i], f.x, f.y);
+            ctx.restore();
             bitmap._baseTexture.update();
 
             this.nextTime = now + Math.max(f.delay, 16);
@@ -206,8 +210,13 @@
             _Bitmap_onLoad.call(this);
             return;
         }
-        fetchBytes(this._url).then(buffer => {
-            const info = parseApng(buffer);
+        fetchBytes(this._url).then(async buffer => {
+            let info = parseApng(buffer);
+            // NEXTの超解像版が静止画の場合だけ、原寸のアニメーションを復元。
+            if (!info && this._normalUrl === "img/pictures/NEXT.png" && this._url !== this._normalUrl) {
+                info = parseApng(await fetchBytes(this._normalUrl));
+                if (info) info.originalFrames = true;
+            }
             if (!info) return null;
             return Promise.all(info.blobs.map(b => createImageBitmap(b)))
                 .then(images => ({ info, images }));
@@ -227,6 +236,7 @@
         if (Utils.hasEncryptedImages()) {
             URL.revokeObjectURL(this._image.src);
         }
+        if (info.originalFrames) this._pixelDensity = 1;
         this._createCanvas(info.width, info.height);
         this._loadingState = "loaded";
         this._apng = new ApngPlayer(this, info, images);

@@ -1875,10 +1875,10 @@
     }
 
     PluginManager.registerCommand(pluginName, "countCardsInRectangle", args => {
-        const x = Number(args.x) || 0;
-        const y = Number(args.y) || 0;
-        const width = Math.max(0, Number(args.width) || 0);
-        const height = Math.max(0, Number(args.height) || 0);
+        const x = Number(args.x) / Graphics.eventScale || 0;
+        const y = Number(args.y) / Graphics.eventScale || 0;
+        const width = Math.max(0, Number(args.width) / Graphics.eventScale || 0);
+        const height = Math.max(0, Number(args.height) / Graphics.eventScale || 0);
         const variableId = switchId(args.variableId);
         if (!variableId) return;
         const count = $gameScreen._pictures.filter(picture => {
@@ -1895,8 +1895,8 @@
         if (!picture) return;
         const xVariableId = switchId(args.xVariableId);
         const yVariableId = switchId(args.yVariableId);
-        if (xVariableId) $gameVariables.setValue(xVariableId, picture.x() * 2);
-        if (yVariableId) $gameVariables.setValue(yVariableId, picture.y() * 2);
+        if (xVariableId) $gameVariables.setValue(xVariableId, picture.x() * Graphics.eventScale);
+        if (yVariableId) $gameVariables.setValue(yVariableId, picture.y() * Graphics.eventScale);
     }
 
     PluginManager.registerCommand(pluginName, "storeCardPosition", storePicturePosition);
@@ -2017,16 +2017,16 @@
     });
 
     PluginManager.registerCommand(pluginName, "changeViewerIconSize", args => {
-        const size = Number(args.size);
+        const size = Number(args.size) / Graphics.eventScale;
         if (Number.isFinite(size) && size >= 1) {
             viewerIconSize = size;
         }
         if (args.x !== undefined && args.x !== "") {
-            const x = Number(args.x);
+            const x = Number(args.x) / Graphics.eventScale;
             if (Number.isFinite(x)) viewerIconX = x;
         }
         if (args.y !== undefined && args.y !== "") {
-            const y = Number(args.y);
+            const y = Number(args.y) / Graphics.eventScale;
             if (Number.isFinite(y)) viewerIconY = y;
         }
         if (args.anchor) {

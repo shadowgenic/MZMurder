@@ -83,7 +83,6 @@
     const CLOSE_SE_VOL = Number(parameters['CloseSeVolume'] || 90);
     const CLOSE_SE_PITCH = Number(parameters['CloseSePitch'] || 100);
 
-    const UI_WIDTH = 1920;
     const TAB_HEIGHT = 50;
     const UI_CORNER_RADIUS = 12;
     const TAB_START_X = 40; 
@@ -211,7 +210,7 @@
     
     Madamis_TabGroup.prototype.initialize = function() {
         Sprite.prototype.initialize.call(this);
-        this.bitmap = new Bitmap(UI_WIDTH, TAB_HEIGHT);
+        this.bitmap = new Bitmap(Graphics.width, TAB_HEIGHT);
         this._closeIcon = ImageManager.loadBitmap('img/icon/', CLOSE_ICON_NAME);
         
         if (!$gameSystem._madamisTabs) {
@@ -265,7 +264,7 @@
                 ctx.lineTo(tx + TAB_WIDTH + TAB_SPACING + off, bh + off);
             }
         });
-        ctx.lineTo(UI_WIDTH, bh + off);
+        ctx.lineTo(Graphics.width, bh + off);
         ctx.stroke();
     
         visibleTabs.forEach((tab, i) => {
@@ -293,7 +292,7 @@
                 ctx.lineTo(tx + TAB_WIDTH + TAB_SPACING + off, bh + off);
             }
         });
-        ctx.lineTo(UI_WIDTH, bh + off);
+        ctx.lineTo(Graphics.width, bh + off);
         ctx.stroke();
     
         visibleTabs.forEach((tab, i) => {

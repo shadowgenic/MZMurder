@@ -1013,7 +1013,7 @@
         }
         if (!this._logTabLayer && this._tabGroup) {
             this._logTabLayer = new Sprite(new Bitmap(1200, 950));
-            this._logTabLayer.x = (1920 - 1200) / 2;
+            this._logTabLayer.x = (Graphics.width - 1200) / 2;
             this._logTabLayer.y = 80;
             this.addChild(this._logTabLayer);
         }
@@ -1046,9 +1046,9 @@
             const isMain = ($gameSystem._activeTabId === 'main' || !$gameSystem._activeTabId);
             this._logStackLayer.visible = isMain;
             if (isMain && (_forceShowOnMain || _isWaitingClick)) {
-                const bottomY = renderMessages(this._logStackLayer.bitmap, $gameSystem._messageStack, offsetY, 0, 1920, false);
+                const bottomY = renderMessages(this._logStackLayer.bitmap, $gameSystem._messageStack, offsetY, 0, Graphics.width, false);
                 if (_pendingChoice) {
-                    drawChoices(this._logStackLayer.bitmap, bottomY + 20, 1920);
+                    drawChoices(this._logStackLayer.bitmap, bottomY + 20, Graphics.width);
                     processChoiceInput();
                 } else {
                     _choiceRects = [];
@@ -1065,7 +1065,7 @@
     Scene_Map.prototype.createLogTabLayer = function() {
         if (!this._logTabLayer) {
             this._logTabLayer = new Sprite(new Bitmap(1200, 950));
-            this._logTabLayer.x = (1920 - 1200) / 2;
+            this._logTabLayer.x = (Graphics.width - 1200) / 2;
             this._logTabLayer.y = 80;
             this.addChild(this._logTabLayer);
         }

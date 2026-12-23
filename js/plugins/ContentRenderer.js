@@ -191,6 +191,7 @@
     };
 
     // --- Game_System 設定保持 ---
+    if (!window.MadamisRendererStandalone) {
     const _Game_System_initialize = Game_System.prototype.initialize;
     Game_System.prototype.initialize = function() {
         _Game_System_initialize.call(this);
@@ -211,9 +212,12 @@
             };
         }
     };
+    }
 
     // --- ルビ辞書読み込み ---
-    let rubyDictionary = [];
+    let rubyDictionary = window.MadamisRendererStandalone
+        ? (window.MadamisRubyDictionary || [])
+        : [];
     const loadRubyDictionary = async () => {
         try {
             const response = await fetch("data/ruby_dict.csv");
@@ -231,12 +235,13 @@
             console.warn("Ruby dictionary load failed."); 
         }
     };
-    loadRubyDictionary();
+    if (!window.MadamisRendererStandalone) loadRubyDictionary();
 
     // --- Madamis_Renderer ---
     function Madamis_Renderer() { this.initialize(...arguments); }
     Madamis_Renderer.prototype = Object.create(Sprite.prototype);
     Madamis_Renderer.prototype.constructor = Madamis_Renderer;
+    window.Madamis_RendererClass = Madamis_Renderer;
 
     Madamis_Renderer.prototype.initialize = function() {
         Sprite.prototype.initialize.call(this);
@@ -886,6 +891,7 @@
         delete this._tabContentCache[tabId];
     };
 
+    if (!window.MadamisRendererStandalone) {
     window.Madamis_OnTabClosed = function(tabId) {
         const scene = SceneManager._scene;
         if (scene instanceof Scene_Map && scene._renderer) {
@@ -920,5 +926,6 @@
             }
         }
     });
+    }
 
 })();

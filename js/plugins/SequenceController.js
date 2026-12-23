@@ -108,9 +108,11 @@
         if (!Utils.isNwjs()) return true; // ブラウザ版は判定不能のためスルー
         const fs = require('fs');
         const path = require('path');
-        const dir = path.join(path.dirname(process.mainModule.filename), 'img/pictures/');
+        const root = path.dirname(process.mainModule.filename);
         const fileName = baseName + index.toString().padStart(digits, '0') + ".png";
-        return fs.existsSync(dir + fileName);
+        return Bitmap.imageFolders.some(folder =>
+            fs.existsSync(path.join(root, folder, "pictures", fileName + (Utils.hasEncryptedImages() ? "_" : "")))
+        );
     };
 
     PluginManager.registerCommand(pluginName, "play", args => {
@@ -133,7 +135,7 @@
 
         // 初期表示（元のロジックのまま）
         $gameScreen.showPicture(
-            picId, fileName, Number(args.origin), Number(args.x) / 2, Number(args.y) / 2,
+            picId, fileName, Number(args.origin), Number(args.x) / Graphics.eventScale, Number(args.y) / Graphics.eventScale,
             Number(args.scaleX), Number(args.scaleY), Number(args.opacity), Number(args.blendMode)
         );
 
