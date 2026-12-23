@@ -485,7 +485,7 @@
         const x = usesVariables ? $gameVariables.value(Number(args.xVariableId || 0)) : Number(args.x || 0);
         const y = usesVariables ? $gameVariables.value(Number(args.yVariableId || 0)) : Number(args.y || 0);
         $gameScreen.movePicture(
-            pictureId, Number(args.origin || 0), x, y,
+            pictureId, Number(args.origin || 0), x / 2, y / 2,
             Number(args.scaleX || 100), Number(args.scaleY || 100), Number(args.opacity || 255),
             Number(args.blendMode || 0), Math.max(1, Number(args.duration || 60)), Number(args.easingType || 0)
         );

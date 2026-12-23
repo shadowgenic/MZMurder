@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc PC登録者の完了報告を待ち、観戦者も含めて全員を予約したマップへ移動させます。
- * @author Shadowgenic & Gemini
+ * @author Shadowgenic & Google Gemini
  *
  * @help MZ_Murderでは各マップを1シーンとして扱います。
  * 【使い方】GM側で「一斉移動の予約」を実行して移動先を設定し、各参加者のイベントで「完了報告」を実行します。
@@ -105,12 +105,36 @@
         }
     });
 
-    // 監視ロジック
+    // 全員完了後は現在のイベント終了を待ち、その間の新規イベント開始を抑止する
     let _localExecutedTransferAt = 0; // 自分が処理済みの移動予約タイムスタンプ
+    let _pendingTransfer = null;
+
+    const _Game_Map_setupStartingEvent = Game_Map.prototype.setupStartingEvent;
+    Game_Map.prototype.setupStartingEvent = function() {
+        if (_pendingTransfer) return false;
+        return _Game_Map_setupStartingEvent.call(this);
+    };
+
+    function beginPendingTransfer(transferAt, targetMapId) {
+        if (_pendingTransfer || !targetMapId) return;
+        _pendingTransfer = { at: transferAt, targetMapId: Number(targetMapId) };
+        $gameMessage.clear();
+        if (typeof $gameSystem !== "undefined" && $gameSystem._messageStack) {
+            $gameSystem._messageStack = [];
+        }
+    }
+
+    function processPendingTransfer() {
+        if (!_pendingTransfer || $gameMap.isEventRunning()) return;
+        const transfer = _pendingTransfer;
+        _pendingTransfer = null;
+        $gamePlayer.reserveTransfer(transfer.targetMapId, 0, 0, 0, 0);
+    }
 
     const _Scene_Map_update = Scene_Map.prototype.update;
     Scene_Map.prototype.update = function() {
         _Scene_Map_update.call(this);
+        processPendingTransfer();
         if (Graphics.frameCount % 30 === 0 && typeof OnlineManager !== 'undefined' && OnlineManager.roomRef) {
             OnlineManager.roomRef.once('value').then(snapshot => {
                 const room = snapshot.val();
@@ -143,8 +167,8 @@
                                 // 2. 現在の移動世代(at)を共有トリガーとして書き込む
                                 OnlineManager.systemRef.child('moveTriggerAt').set(res.at);
                             }
-                            // GM自身も移動
-                            $gamePlayer.reserveTransfer(res.targetMapId, 0, 0, 0, 0);
+                            // 現在のイベントを完了させてからGM自身も移動
+                            beginPendingTransfer(res.at, res.targetMapId);
                         }
                     }
                 } 
@@ -159,8 +183,8 @@
                         if (destinationMapId && destinationMapId !== $gameMap.mapId()) {
                             _localExecutedTransferAt = system.moveTriggerAt; // 自分も実行済みマーク
                             
-                            // GMが用意した lastMapId へジャンプする
-                            $gamePlayer.reserveTransfer(destinationMapId, 0, 0, 0, 0);
+                            // 現在のイベントを完了させてからGM指定先へ移動
+                            beginPendingTransfer(system.moveTriggerAt, destinationMapId);
                         }
                     }
                 }

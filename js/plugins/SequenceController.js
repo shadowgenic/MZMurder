@@ -133,7 +133,7 @@
 
         // 初期表示（元のロジックのまま）
         $gameScreen.showPicture(
-            picId, fileName, Number(args.origin), Number(args.x), Number(args.y),
+            picId, fileName, Number(args.origin), Number(args.x) / 2, Number(args.y) / 2,
             Number(args.scaleX), Number(args.scaleY), Number(args.opacity), Number(args.blendMode)
         );
 

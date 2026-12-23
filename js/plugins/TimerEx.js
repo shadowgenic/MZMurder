@@ -444,8 +444,8 @@
     // --- プラグインコマンド ---
     PluginManager.registerCommand(pluginName, "setTimer", args => {
         if (!isGm()) return;
-        _timerX = Number(args.x);
-        _timerY = Number(args.y);
+        _timerX = Number(args.x) / 2;
+        _timerY = Number(args.y) / 2;
         _targetSwitchId = Number(args.switchId);
         _autoHide = args.autoHide === "true";
 
@@ -478,8 +478,8 @@
 
     PluginManager.registerCommand(pluginName, "moveTimer", args => {
         if (!isGm()) return;
-        _timerX = Number(args.x);
-        _timerY = Number(args.y);
+        _timerX = Number(args.x) / 2;
+        _timerY = Number(args.y) / 2;
         syncTimerState();
     });
 

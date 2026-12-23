@@ -1895,8 +1895,8 @@
         if (!picture) return;
         const xVariableId = switchId(args.xVariableId);
         const yVariableId = switchId(args.yVariableId);
-        if (xVariableId) $gameVariables.setValue(xVariableId, picture.x());
-        if (yVariableId) $gameVariables.setValue(yVariableId, picture.y());
+        if (xVariableId) $gameVariables.setValue(xVariableId, picture.x() * 2);
+        if (yVariableId) $gameVariables.setValue(yVariableId, picture.y() * 2);
     }
 
     PluginManager.registerCommand(pluginName, "storeCardPosition", storePicturePosition);

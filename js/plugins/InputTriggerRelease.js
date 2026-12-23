@@ -251,8 +251,8 @@
 
         // 自動更新設定がある場合、左クリックトリガー時のみ座標を更新
         if ($gameVariables && window.Einput_l_trig()) {
-            if (targetXVar > 0) $gameVariables.setValue(targetXVar, TouchInput.x);
-            if (targetYVar > 0) $gameVariables.setValue(targetYVar, TouchInput.y);
+            if (targetXVar > 0) $gameVariables.setValue(targetXVar, TouchInput.x * 2);
+            if (targetYVar > 0) $gameVariables.setValue(targetYVar, TouchInput.y * 2);
         }
 
         _physL = currL;
@@ -285,8 +285,8 @@
         if ($gameVariables) {
             const vX = Number(args.varXId);
             const vY = Number(args.varYId);
-            if (vX > 0) $gameVariables.setValue(vX, TouchInput.x);
-            if (vY > 0) $gameVariables.setValue(vY, TouchInput.y);
+            if (vX > 0) $gameVariables.setValue(vX, TouchInput.x * 2);
+            if (vY > 0) $gameVariables.setValue(vY, TouchInput.y * 2);
         }
     });
 
