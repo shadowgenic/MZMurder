@@ -1,4 +1,4 @@
-# MZ Murder
+# MZMurder
 
 RPGツクールMZ をベースにした、オンライン向けのマーダーミステリー製作テンプレートです。
 デモプロジェクト<a href="https://shadowgenic.booth.pm/items/9100765">「霧雨荘の殺人」</a>も用意してありますので、作成の参考にしてください。
