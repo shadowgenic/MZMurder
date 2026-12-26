@@ -206,6 +206,7 @@ OnlineManager._authReady = null;
 OnlineManager._pcRestoreReady = Promise.resolve();
 OnlineManager._listeningRoomRef = null;
 OnlineManager._roomValueListener = null;
+OnlineManager._connectionListener = null;
 
 (() => {
     'use strict';
@@ -422,11 +423,13 @@ OnlineManager._roomValueListener = null;
             const myOnceRef = this.roomRef.child('members_once').child(myId);
             
             
-            // 1. 自分のオンライン状態を登録
-            myStatusRef.set(true);
-            // 2. 切断時に自動削除する予約 (これが「いなくなったら削除」の核)
-            myStatusRef.onDisconnect().remove();
-            // 3. 入室済み記録（再入室判定用）
+            // 切断で members から消えたPCは、再接続時に切断予約ごと登録し直す。
+            this._connectionListener = snapshot => {
+                if (snapshot.val() !== true) return;
+                myStatusRef.onDisconnect().remove();
+                myStatusRef.set(true);
+            };
+            firebase.database().ref(".info/connected").on("value", this._connectionListener);
             myOnceRef.set(true);
             
             this._pcRestoreReady = withTimeout(this.roomRef.once('value').then(async (snapshot) => {
@@ -533,6 +536,10 @@ OnlineManager._roomValueListener = null;
     };
 
     OnlineManager.stopAutoListener = function() {
+        if (this._connectionListener) {
+            firebase.database().ref(".info/connected").off("value", this._connectionListener);
+            this._connectionListener = null;
+        }
         if (this._listeningRoomRef && this._roomValueListener) {
             this._listeningRoomRef.off('value', this._roomValueListener);
         }

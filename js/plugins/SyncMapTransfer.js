@@ -27,6 +27,11 @@
  * @text 移動先マップ
  * @desc 全員が完了した後に移動するマップ番号です。
  * @type map
+ * @arg connectedOnly
+ * @text 接続中のPCのみ待つ
+ * @desc この移動に限り、固定人数の代わりに接続中のPC登録者全員の完了を待ちます。
+ * @type boolean
+ * @default false
  *
  * @command CompleteEvent
  * @text 完了報告
@@ -44,6 +49,7 @@
     const script = "SyncMapTransfer";
     const firebaseParams = PluginManager.parameters('FirebaseSync');
     const GM_SW = Number(firebaseParams.gmOnlySwitchId || 0);
+    const PC_VAR = Number(firebaseParams.pcIdVar || 101);
 
     function activePcMemberUids(room) {
         const members = Object.keys(room?.members || {});
@@ -56,6 +62,7 @@
     PluginManager.registerCommand(script, "SetTransferReservation", args => {
         if (!$gameSwitches.value(GM_SW)) return;
         const targetId = Number(args.mapId);
+        const sourceMapId = $gameMap.mapId();
         if (typeof OnlineManager !== 'undefined' && OnlineManager.reserveTransfer && OnlineManager.roomRef) {
             OnlineManager.roomRef.child('pc_data').once('value').then(snapshot => {
                 const pcData = snapshot.val();
@@ -68,7 +75,8 @@
                 return Promise.all(resetTasks).then(() => {
                     OnlineManager.reserveTransfer({
                         targetMapId: targetId,
-                        sourceMapId: $gameMap.mapId(),
+                        sourceMapId,
+                        connectedOnly: args.connectedOnly === "true",
                         at: Date.now()
                     });
                 });
@@ -76,11 +84,23 @@
         }
     });
 
-    PluginManager.registerCommand(script, "CompleteEvent", () => {
-        if (typeof OnlineManager !== 'undefined' && OnlineManager.setCompleteMap) {
-            OnlineManager.setCompleteMap($gameMap.mapId()).catch(error =>
-                console.warn('SyncMapTransfer: 完了報告に失敗しました。', error));
+    let completion = null;
+    async function reportCompletion(report) {
+        if (report.sending) return;
+        report.sending = true;
+        try {
+            await OnlineManager.setCompleteMap($gameMap.mapId());
+        } catch (error) {
+            console.warn('SyncMapTransfer: 完了報告に失敗しました。', error);
+        } finally {
+            report.sending = false;
         }
+    }
+
+    PluginManager.registerCommand(script, "CompleteEvent", () => {
+        if (typeof OnlineManager === 'undefined' || !OnlineManager.setCompleteMap) return;
+        completion = { map: $dataMap, pc: $gameVariables.value(PC_VAR), sending: false };
+        reportCompletion(completion);
     });
 
     PluginManager.registerCommand(script, "FixCurrentMemberCount", () => {
@@ -111,7 +131,8 @@
 
     const _Game_Map_setupStartingEvent = Game_Map.prototype.setupStartingEvent;
     Game_Map.prototype.setupStartingEvent = function() {
-        if (_pendingTransfer) return false;
+        if (_pendingTransfer || (this._syncTransferReserved && $gamePlayer.isTransferring())) return false;
+        this._syncTransferReserved = false;
         return _Game_Map_setupStartingEvent.call(this);
     };
 
@@ -125,9 +146,11 @@
     }
 
     function processPendingTransfer() {
-        if (!_pendingTransfer || $gameMap.isEventRunning()) return;
+        // setupStartingEvent で止めている開始待ちのイベントは待たない。
+        if (!_pendingTransfer || $gameMap._interpreter.isRunning()) return;
         const transfer = _pendingTransfer;
         _pendingTransfer = null;
+        $gameMap._syncTransferReserved = true;
         $gamePlayer.reserveTransfer(transfer.targetMapId, 0, 0, 0, 0);
     }
 
@@ -142,6 +165,13 @@
 
                 const system = room.system;
                 const res = system.transfer;
+                // 完了イベント消去後に報告が欠けた場合も、同じマップ・同じPCの間だけ再送する。
+                if (res?.connectedOnly && res.sourceMapId === $gameMap.mapId() &&
+                    res.at !== system.moveTriggerAt && completion?.map === $dataMap &&
+                    completion.pc > 0 && completion.pc === $gameVariables.value(PC_VAR) &&
+                    room.pc_data?.[completion.pc]?.completed !== res.sourceMapId) {
+                    reportCompletion(completion);
+                }
 
                 // -----------------------------------------------------------
                 // 【A】GM（親機）の処理：接続中のPC登録者の完了報告を集計する
@@ -149,7 +179,7 @@
                 if ($gameSwitches.value(GM_SW)) {
                     if (res && res.sourceMapId === $gameMap.mapId() && res.at !== _localExecutedTransferAt) {
                         const pcMemberUids = activePcMemberUids(room);
-                        const requiredPlayers = Number.isInteger(system.fixedMemberCount)
+                        const requiredPlayers = !res.connectedOnly && Number.isInteger(system.fixedMemberCount)
                             ? system.fixedMemberCount
                             : pcMemberUids.length;
                         const pcData = Object.values(room.pc_data || {});
@@ -158,17 +188,19 @@
                         )).length;
 
                         // 全員揃ったら、GMが「確定移動先」をFirebaseの共有領域に書き込む
-                        if (requiredPlayers > 0 && readyCount >= requiredPlayers) {
-                            _localExecutedTransferAt = res.at; // GM自身の実行済みマーク
-                            
-                            if (OnlineManager.systemRef) {
-                                // 1. 移動先マップIDを保存（これが全員への合図になる）
-                                OnlineManager.systemRef.child('lastMapId').set(res.targetMapId);
-                                // 2. 現在の移動世代(at)を共有トリガーとして書き込む
-                                OnlineManager.systemRef.child('moveTriggerAt').set(res.at);
-                            }
-                            // 現在のイベントを完了させてからGM自身も移動
-                            beginPendingTransfer(res.at, res.targetMapId);
+                        if (requiredPlayers > 0 && readyCount >= requiredPlayers && OnlineManager.systemRef) {
+                            _localExecutedTransferAt = res.at;
+                            // 移動先と合図を一度に確定する。書き込み失敗時は次回の集計で再試行する。
+                            OnlineManager.systemRef.update({
+                                lastMapId: res.targetMapId, moveTriggerAt: res.at
+                            }).then(() => {
+                                if ($gameMap.mapId() === res.sourceMapId && _localExecutedTransferAt === res.at) {
+                                    beginPendingTransfer(res.at, res.targetMapId);
+                                }
+                            }).catch(error => {
+                                if (_localExecutedTransferAt === res.at) _localExecutedTransferAt = 0;
+                                console.warn('SyncMapTransfer: 移動の確定に失敗しました。', error);
+                            });
                         }
                     }
                 } 

@@ -213,7 +213,7 @@
         fetchBytes(this._url).then(async buffer => {
             let info = parseApng(buffer);
             // NEXTの超解像版が静止画の場合だけ、原寸のアニメーションを復元。
-            if (!info && this._normalUrl === "img/pictures/NEXT.png" && this._url !== this._normalUrl) {
+            if (!info && this._normalUrl === "img/pictures/NEXT.png" && this._pixelDensity === 2) {
                 info = parseApng(await fetchBytes(this._normalUrl));
                 if (info) info.originalFrames = true;
             }

@@ -6,7 +6,7 @@
  * @command setTimer
  * @text タイマーセット
  * @desc 秒数、表示座標、終了時SE、自動消去フラグを指定して開始します。
- * タイマーの終了時に終了時スイッチをONにします(自動消去フラグが立っている場合は✕で閉じたあと)。
+ * 終了時スイッチは自動消去時、またはGMが✕で閉じた時にONになります。
  * 
  * 利用規約：無断で改変、再配布が可能。クレジット表記不要。
  *
@@ -94,6 +94,10 @@
  * 2. 「タイマーセット」で秒数、終了時スイッチ、座標、SE、自動消去を指定します。
  * 3. 必要に応じて「タイマー座標変更」を実行し、「タイマー停止・消去」で終了します。
  * 4. GM以外がコマンドを実行しても操作は受け付けません。
+ *
+ * マップのメモに <TimerExInputLimit:102,12,11> のように終了を示すスイッチを指定すると、
+ * 0秒到達時または指定スイッチのいずれかがONの時に文章・数値入力・選択待ちを解除します。
+ * 入力結果を使う前に条件分岐のスクリプトで $gameTimer.isTimerExExpired() を確認してください。
  */
 
 (() => {
@@ -126,6 +130,33 @@
 
     // タイマー終了後、画面に「00:00（✕）」の死体を残してエディットさせるためのUI専用フラグ
     let _showResultUI = false;
+
+    // 0秒表示中も判定する。GMが時間を延長した場合は再び入力可能になる。
+    Game_Timer.prototype.isTimerExExpired = function(seconds = 0) {
+        if (_showResultUI || (_isActive && _totalFrames <= seconds * 60)) return true;
+        const ids = $dataMap?.meta?.TimerExInputLimit;
+        return typeof ids === "string" && ids.split(",").some(id => $gameSwitches.value(Number(id)));
+    };
+
+    const _updateWaitMode = Game_Interpreter.prototype.updateWaitMode;
+    Game_Interpreter.prototype.updateWaitMode = function() {
+        if (this._waitMode === "message" && this === $gameMap._interpreter &&
+            $dataMap?.meta?.TimerExInputLimit && $gameTimer.isTimerExExpired()) {
+            // 決定・キャンセルのコールバックを呼ばず、イベント側の時間切れ分岐へ戻す。
+            const scene = SceneManager._scene;
+            for (const win of [scene?._numberInputWindow, scene?._choiceListWindow]) {
+                if (win?.active) {
+                    win.deactivate();
+                    win.close();
+                }
+            }
+            $gameMap.terminateFloatingMessage?.();
+            $gameMessage.clear();
+            this.setWaitMode("");
+            return false;
+        }
+        return _updateWaitMode.call(this);
+    };
 
     const isGm = function() {
         return $gameSwitches.value(GM_SWITCH_ID);
@@ -402,8 +433,7 @@
         if (tx > 0 && tx < 50 && ty > 40 && ty < 90) {
             if (_showResultUI || _totalFrames === 0) {
                 // ★【0秒表示中の✕ボタン押下】
-                // すでにタイマーは0秒の瞬間に「終了（SE再生・スイッチONも完了）」しているので、
-                // ここでは単に画面上のUIを消し去り、Firebaseへ終了を投げるだけ。
+                // 終了時スイッチをONにし、Firebaseへ終了を通知する。
                 clearAllTimerState();
             } else {
                 _isPaused = !_isPaused;
