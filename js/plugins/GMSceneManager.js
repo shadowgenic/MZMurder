@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc GMがマップツリーから全プレイヤーを同じマップへ強制移動させます。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @param SceneVarId
  * @text 遷移先マップID変数
@@ -155,7 +155,9 @@
         if (isGm && !this._gmSceneButton) {
             this._gmSceneButton = new Sprite_Clickable();
             this._gmSceneButton.bitmap = ImageManager.loadBitmap("img/icon/", GM_SCENE_ICON);
-            this._gmSceneButton.x = 1610; this._gmSceneButton.y = 12;
+            const log = PluginManager.parameters("FloatingMessageLog");
+            this._gmSceneButton.x = Number(log.IconX || 1640) - 60;
+            this._gmSceneButton.y = Number(log.IconY || 12);
             this._gmSceneButton.onClick = () => {
                 this.openTab({ id: "gm_scene", name: "GM用画面" });
                 SoundManager.playOk();

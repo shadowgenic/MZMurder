@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc Madamis画面共通のタブバー、タブ切替、閉じる操作を管理します。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @help
  * 【使い方】他のMadamis用プラグインより先に有効化し、メインタブ名と閉じるアイコンをパラメータで設定します。

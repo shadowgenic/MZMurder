@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc 連番画像をピクチャアニメーションとして再生します。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @help 連番の画像をアニメーションとして扱います。
  * 【使い方】連番画像を img/pictures/ に配置し、「連番アニメの再生」で先頭ファイル名・ピクチャ番号・座標・待機時間を指定します。
@@ -15,6 +15,7 @@
  * 3. `customWaits` はフレームごとの待ち時間を指定する場合に使用します。
  * 4. ブラウザ公開時に枚数を自動検知できない場合は `maxFrames` を指定します。
  * 5. `loopCount` は0で無限ループ、1で1周、2で2周です。有限回で終了した後の表示は `endDisplay` で指定します。
+ * 6. 盤面エディタで設定した連番は CardPicture の「盤面セットの読込」で再生されます。
  *
  * @command play
  * @text 連番アニメの再生
@@ -110,7 +111,7 @@
         const path = require('path');
         const root = path.dirname(process.mainModule.filename);
         const fileName = baseName + index.toString().padStart(digits, '0') + ".png";
-        return Bitmap.imageFolders.some(folder =>
+        return (Bitmap.imageFolders || ["img"]).some(folder =>
             fs.existsSync(path.join(root, folder, "pictures", fileName + (Utils.hasEncryptedImages() ? "_" : "")))
         );
     };
@@ -133,14 +134,16 @@
             if (cleanStr) waitsArray = cleanStr.split(',').map(Number).filter(n => !isNaN(n));
         }
 
-        // 初期表示（元のロジックのまま）
+        const previous = $gameScreen.picture(picId);
+        const scale = Graphics.eventScale || 1;
         $gameScreen.showPicture(
-            picId, fileName, Number(args.origin), Number(args.x) / Graphics.eventScale, Number(args.y) / Graphics.eventScale,
+            picId, fileName, Number(args.origin), Number(args.x) / scale, Number(args.y) / scale,
             Number(args.scaleX), Number(args.scaleY), Number(args.opacity), Number(args.blendMode)
         );
 
         const picture = $gameScreen.picture(picId);
-        if (picture) {
+        // CardPicture can reject a non-GM replacement of a synchronized card.
+        if (picture && picture !== previous) {
             picture._isSequence = true;
             picture._seqData = {
                 baseName, startIndex, digits,

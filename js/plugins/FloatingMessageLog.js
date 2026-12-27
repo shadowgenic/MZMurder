@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc メッセージの重ね表示、ルビ対応、履歴ログタブを追加します。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @help
  * 【使い方】通常どおり「文章の表示」を使うとメッセージが画面上に重なって記録されます。

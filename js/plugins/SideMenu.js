@@ -398,7 +398,7 @@
         }
         this._menuItems = [];
         
-        const hiddenTabIds = ['log', 'gm_scene'];
+        const hiddenTabIds = ['log', 'gm_scene', 'madamis_options'];
         if (hiddenTabIds.includes($gameSystem._activeTabId) || $gameSystem._madamisMenuDisabled) {
             return;
         }

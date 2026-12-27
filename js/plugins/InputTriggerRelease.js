@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc マウス・長押しタッチの押下・解放を正規化し、スイッチと座標変数へ確実に通知します。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @help 取りこぼしのないマウスクリック入力処理とスイッチへの代入を可能にします。
  * 【使い方】パラメータで左右クリックの押下・解放を受け取るスイッチと、座標を保存する変数を指定します。

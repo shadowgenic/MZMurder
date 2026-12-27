@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc Firebase Realtime Databaseでルーム、参加者、スイッチ、変数を同期します。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @help
  * 【使い方】FirebaseプロジェクトとRealtime Databaseを準備し、接続情報とルームID・PC番号用の変数をパラメータへ設定します。

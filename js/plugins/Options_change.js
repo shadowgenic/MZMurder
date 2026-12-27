@@ -1,12 +1,13 @@
 /*:
  * @plugindesc タイトルレイアウト調整・フォント変更・音量1%単位変更
  * @target MZ
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  * 
  * @help
  * 【使い方】プラグインパラメータでタイトル画面・オプション画面に表示する項目、文字サイズ、ウィンドウ幅を設定します。
  * 有効化後、タイトル画面とオプション画面に設定が反映されます。プラグインコマンドはありません。
  * タイトル画面とオプション画面のレイアウトを調整し、フォント選択と音量設定を追加します。
+ * FixScreenSize v1.2 と併用すると、通常解像度固定の場合を除き「高解像度対応」を表示します。
  * BGM・BGS・ME・SEの各音量を表示するか、常時ダッシュ項目を表示するかを個別に設定できます。
  * タイトル画面の位置、文字サイズ、コマンドウィンドウ幅もプラグインパラメータで変更します。
  *
@@ -15,8 +16,17 @@
  * 2. `DefaultFontName` に標準フォント名を指定します。フォント一覧はプロジェクトの設定に依存します。
  * 3. 不要な音量項目や常時ダッシュ項目は対応する表示設定をOFFにします。
  * 4. タイトル画面へ戻ると変更内容を確認できます。
+ * 5. Discord連携を使う作品では「タイトルにDiscord管理を表示する」をONにします。
+ *    FirebaseSync → Options_change → OptionsTab → DiscordLink の順で読み込みます。
+ *    タイトルでは全員に入口が表示されます。管理にはGM端末の接続キーが必要です。
  * 
  * 利用規約：無断で改変、再配布が可能。クレジット表記不要
+ *
+ * @param ShowDiscordManager
+ * @text タイトルにDiscord管理を表示する
+ * @desc 作者が作品ごとに指定します。DiscordLinkが無効な場合は表示されません。
+ * @type boolean
+ * @default false
  *
  * @param Window_Y
  * @text ウィンドウのY座標
@@ -184,6 +194,7 @@
         if (param['ShowMeVolume'] === 'true') this.addCommand(TextManager.meVolume, "meVolume");
         if (param['ShowSeVolume'] === 'true') this.addCommand(TextManager.seVolume, "seVolume");
         if (fontList.length > 1) this.addCommand("フォント変更", "fontIndex");
+        if (Graphics.canToggleHighResolution) this.addCommand("高解像度対応", "highResolution");
     };
 
     Scene_Options.prototype.optionsWindowRect = function() {
@@ -201,6 +212,7 @@
         if (param['ShowMeVolume'] === 'true') count++;
         if (param['ShowSeVolume'] === 'true') count++;
         if (fontList.length > 1) count++;
+        if (Graphics.canToggleHighResolution) count++;
         return count;
     };
 
@@ -218,6 +230,8 @@
         } else if (this.isVolumeSymbol(symbol)) {
             const v = this.getConfigValue(symbol);
             this.changeValue(symbol, v >= 100 ? 0 : v + 1);
+        } else if (symbol === "highResolution") {
+            this.changeValue(symbol, true);
         } else {
             Window_Command.prototype.cursorRight.call(this);
         }
@@ -230,6 +244,8 @@
         } else if (this.isVolumeSymbol(symbol)) {
             const v = this.getConfigValue(symbol);
             this.changeValue(symbol, v <= 0 ? 100 : v - 1);
+        } else if (symbol === "highResolution") {
+            this.changeValue(symbol, false);
         } else {
             Window_Command.prototype.cursorLeft.call(this);
         }
@@ -290,10 +306,28 @@
         return titleWindowWidth;
     };
 
+    const showDiscord = () => param.ShowDiscordManager === "true" &&
+        typeof window.Madamis_DiscordLink?.openManager === "function";
+    const makeTitleList = Window_TitleCommand.prototype.makeCommandList;
+    Window_TitleCommand.prototype.makeCommandList = function() {
+        makeTitleList.call(this);
+        if (!showDiscord()) return;
+        const index = this.findSymbol("options");
+        this.addCommand("Discord管理", "discordManager");
+        if (index >= 0) this._list.splice(index, 0, this._list.pop());
+    };
+    const createTitleWindow = Scene_Title.prototype.createCommandWindow;
+    Scene_Title.prototype.createCommandWindow = function() {
+        createTitleWindow.call(this);
+        if (showDiscord()) {
+            this._commandWindow.setHandler("discordManager", () => window.Madamis_DiscordLink.openManager());
+        }
+    };
+
     // ウィンドウ生成サイズ（ここで横幅をパラメータ指定値で完全に上書き固定）
     Scene_Title.prototype.commandWindowRect = function() {
         const ww = titleWindowWidth; 
-        const wh = Window_TitleCommand.prototype.fittingHeight(3); 
+        const wh = Window_TitleCommand.prototype.fittingHeight(showDiscord() ? 4 : 3);
         const wx = (Graphics.boxWidth - ww) / 2;
         const wy = Graphics.boxHeight - wh - 96;
         return new Rectangle(wx, wy, ww, wh);
@@ -306,6 +340,7 @@
         if (rect && typeof rect.width === 'number') {
             rect.width = titleWindowWidth;
             rect.x = (Graphics.boxWidth - titleWindowWidth) / 2;
+            if (showDiscord()) rect.y = Math.max(0, Math.min(rect.y, Graphics.boxHeight - rect.height));
         }
         _Window_TitleCommand_initialize.call(this, rect);
         

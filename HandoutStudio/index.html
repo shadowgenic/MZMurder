@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-studio'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<style>/*css*/</style></head>
+<body>
+<aside>
+ <div class="brand"><svg width="31" height="31" viewBox="0 0 32 32"><path fill="#fff" d="M1 5l13 3v22L1 27z"/><path fill="#67dec0" d="M17 8l13-3v22l-13 3z"/><path fill="#192637" d="M21 5h5v12l-2.5-2-2.5 3z"/></svg><strong>綴り</strong><small>Handout Studio</small></div>
+ <button id="open" title="プロジェクトを開く / 新規作成"><i data-i="folder"></i><span id="project"></span><i data-i="down"></i></button>
+ <div id="demo"></div>
+ <div class="sidehead">原稿一覧 <small id="total"></small><span class="grow"></span><button id="classify" title="原稿の種類・人物・配布段階をまとめて設定">分類</button><button id="create" title="新しい原稿（Ctrl+N）"><i data-i="plus"></i></button></div>
+ <div class="filter"><i data-i="search"></i><input id="filter" placeholder="人物・タイトル・ID"></div>
+ <div id="files"></div>
+ <button id="batchPdf" title="プロジェクトの原稿を選択して PDF 出力"><i data-i="file"></i>PDF 一括出力</button>
+ <div class="sidebottom"><button id="help"><i data-i="help"></i>使い方・仕様</button><button id="backup" title="作者データの保存先・書き出し"><i data-i="archive"></i></button></div>
+</aside>
+<main>
+ <header><button id="collapse" title="原稿一覧の表示切替"><i data-i="panel"></i></button><nav>
+ <button data-view="write"><i data-i="pen"></i>執筆</button>
+ <button data-view="time"><i data-i="clock"></i>タイムライン</button>
+ <button data-view="check"><i data-i="check"></i>検索・校正</button>
+ <button data-view="prefs"><i data-i="book"></i>辞書・設定</button>
+ </nav><div class="grow"></div>
+ <button id="saveAll" class="primary" title="変更した全原稿と共通ルビ辞書を保存（Ctrl+S）"><i data-i="save"></i>すべて保存</button></header>
+ <section id="write">
+ <div class="dochead"><span id="badge"></span><strong id="filename"></strong><button id="meta" title="人物・配布段階・進捗・作者メモ"><i data-i="sliders"></i><span id="stage"></span></button>
+ <button id="more" title="タイトル・ファイル名の変更、複製、保存履歴">•••</button><div class="grow"></div>
+ <button id="mergeTabs" class="alt" hidden>分割を解除</button><button id="splitOpen" class="alt"><i data-i="panel"></i>並べて開く</button><button id="popOut" class="alt">別ウィンドウへ ↗</button>
+ <div class="segment" id="modes"><button data-mode="design">デザイン</button><button data-mode="track">行動表</button><button data-mode="memo">作者メモ</button></div></div>
+ <div id="tools">
+ <button data-edit="undo" title="元に戻す Ctrl+Z"><i data-i="undo"></i></button><button data-edit="redo" title="やり直す Ctrl+Y"><i data-i="redo"></i></button><em></em>
+ <select id="format" title="段落の種類"><option value="div">本文</option><option value="h1">表題 H1</option><option value="h2">大見出し H2</option><option value="h3">中見出し H3</option><option value="h4">小見出し H4</option></select>
+ <button data-edit="bold" title="太字 Ctrl+B"><b style="font: bold 19px Georgia">B</b></button>
+ <button data-edit="color" title="文字色"><b id="colorSample">A</b></button>
+ <button data-edit="clear" title="文字装飾を解除"><i data-i="eraser"></i></button><em></em>
+ <button data-edit="ruby" title="ルビを振る">ルビ</button>
+ <button data-edit="image" title="画像を挿入"><i data-i="image"></i>画像</button>
+ <button data-edit="value" title="ゲーム変数・アクター名">変数</button>
+ <button data-edit="insert" title="空行・記号・定型文"><i data-i="plus"></i>挿入</button><em></em>
+
+ <button id="tidy">表記を整える</button><div class="grow"></div><button id="outline" title="見出しへ移動"><i data-i="list"></i></button>
+ 
+ </div>
+ <div id="workspace">
+ <div id="panes"></div>
+ <div id="grip"></div>
+ <div id="extra"><div id="extraBar"><div id="extrahead"></div><button id="closeExtra" title="原稿だけに戻る（Esc）">× 閉じる</button></div><div id="extraBody"></div></div>
+ </div>
+ </section>
+ <section id="panel" hidden></section>
+ <footer><span id="status"></span><span class="grow"></span><span id="stats"></span><span id="dimensions"></span><span id="fontLabel">文字</span><button id="smaller" title="ゲーム文字サイズを小さく">−</button><button id="scale" title="プロジェクトの初期文字サイズに戻す"></button><button id="bigger" title="ゲーム文字サイズを大きく">＋</button><select id="magnify" aria-label="表示倍率" title="表示倍率だけを変更（折り返しは維持）"><option value="0">幅に合わせる</option><option>50%</option><option>75%</option><option>100%</option><option>125%</option><option>150%</option><option>175%</option><option>200%</option><option>250%</option><option>300%</option></select></footer>
+</main>
+<dialog id="dialog"></dialog><div id="toast" hidden></div>
+<script nonce="studio">function startStudio(window,owner){
+'use strict';
+const document=window.document,getSelection=()=>window.getSelection();
+const requestAnimationFrame=fn=>window.requestAnimationFrame(fn),cancelAnimationFrame=id=>window.cancelAnimationFrame(id);
+const shell=owner?null:document.body.cloneNode(true);
+shell?.querySelector('script')?.remove();
+/*scripts*/
+return owner?childEditor():boot();
+}
+startStudio(window,null);</script></body></html>

@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc PCキャラクター選択画面をプラグインコマンドで表示します。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @param totalPlayers
  * @text 参加人数

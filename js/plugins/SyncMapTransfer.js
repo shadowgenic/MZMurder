@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc PC登録者の完了報告を待ち、観戦者も含めて全員を予約したマップへ移動させます。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @help MZ_Murderでは各マップを1シーンとして扱います。
  * 【使い方】GM側で「一斉移動の予約」を実行して移動先を設定し、各参加者のイベントで「完了報告」を実行します。

@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc APNG（アニメーションPNG）をピクチャとして再生します。
- * @author Shadowgenic & Claude
+ * @author Shadowgenic & Claude & ChatGPT Codex
  *
  * @help
  * APNGファイルを、通常のPNGと同じ手順で扱えるようにします。
@@ -213,7 +213,7 @@
         fetchBytes(this._url).then(async buffer => {
             let info = parseApng(buffer);
             // NEXTの超解像版が静止画の場合だけ、原寸のアニメーションを復元。
-            if (!info && this._normalUrl === "img/pictures/NEXT.png" && this._pixelDensity === 2) {
+            if (!info && this._normalUrl === "img/pictures/NEXT.png" && this._url !== this._normalUrl) {
                 info = parseApng(await fetchBytes(this._normalUrl));
                 if (info) info.originalFrames = true;
             }
@@ -228,8 +228,33 @@
                 _Bitmap_onLoad.call(this);
                 return;
             }
-            this._startApng(result.info, result.images);
+            const start = () => this._startApng(result.info, result.images);
+            if (this._resolveImageDensity && !result.info.originalFrames) {
+                this._resolveImageDensity(start);
+            } else {
+                start();
+            }
         });
+    };
+
+    // 解像度切り替え時は差分フレームを先頭から合成し直す。
+    // フレームの残り時間・ループ回数を維持し、旧プレイヤーは交換元のdestroyで解放。
+    Bitmap.prototype._swapApng = function(next) {
+        const old = this._apng;
+        const player = next._apng;
+        if (!old || !player) return false;
+        const pos = (old.index || old.frames.length) / old.frames.length;
+        const count = Math.max(1, Math.round(pos * player.frames.length));
+        // nextは読み込み時に先頭フレームを描画済み。
+        for (let i = 1; i < count; i++) player.update(player.nextTime);
+        player.loopsLeft = old.loopsLeft;
+        player.nextTime = old.nextTime;
+        player.finished = old.finished;
+        player.bitmap = this;
+        this._apng = player;
+        old.bitmap = next;
+        next._apng = old;
+        return true;
     };
 
     Bitmap.prototype._startApng = function(info, images) {

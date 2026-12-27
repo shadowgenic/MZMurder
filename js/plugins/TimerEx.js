@@ -1,7 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc GM操作とFirebase同期に対応したスプライト式カウントダウンタイマーです。
- * @author Shadowgenic & Google Gemini
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  *
  * @command setTimer
  * @text タイマーセット

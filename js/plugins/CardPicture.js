@@ -1,8 +1,7 @@
 /*:
  * @target MZ
  * @plugindesc ピクチャを表裏付きカードとして表示し、閲覧者限定表示やキャプションを管理します。
- * @author Shadowgenic & Google Gemini & ChatGPT
- *
+ * @author Shadowgenic & Google Gemini & ChatGPT Codex
  * @help
  * 通常のピクチャを裏面にし、表面画像、表裏切替、表示・非表示、拡大表示、キャプションを追加します。
  * 閲覧者PC番号を指定したカードは、対象のプレイヤーだけが表面を閲覧できます。
@@ -16,6 +15,21 @@
  * 4. 自分だけ見るを実行したカードは、対象PC番号のプレイヤーだけが表面を確認できます。
  * 5. 閲覧操作でONにするスイッチを指定できます。自分だけ見る、全体公開、その両方(そのPLが表面を確認した時)の3種類です。各スイッチは0で無効です。
  * 6. 閲覧者アイコンのサイズや位置はプラグインパラメータで調整します。表示されるアイコンはPCの顔グラフィックです。
+ *
+ * 【盤面セットの読込】
+ * カード・盤面デザイナーの「MZMurderへエクスポート」で出力した
+ * data/CardPictures/board01.json は「board01」で指定します。
+ * 旧版の data/MurderBoards/ も読み込めます。編集用の .cardwork はゲームでは使いません。
+ * 連番アニメを使う場合は SequenceController.js を有効にしてください。
+ * 初期設定ではFirebaseSyncのGM専用スイッチがONの端末だけが実行します。
+ * ルーム接続後に「カード・トークン・フローティング」をGMが実行すると全員に同期されます。
+ * 「背景・画像・連番」は「GM以外も実行」をONにして各端末で実行してください。
+ * GM専用スイッチを使わない場合も「GM以外も実行」をONにしてください。
+ * 「背景を読み込む」をOFFにすると背景だけを除外し、既存の背景を維持します。
+ * 同じ番号のピクチャは初期設定で上書きします。OFFなら空き番号だけ配置します。
+ * ルーム接続中に既存のカード・トークンを上書きできるのはGMだけです。
+ * 読込対象外の番号は消去しません。
+ * 配布時にはJSONと使用画像・SEを含めてください。
  * 
  * 利用規約：無断で改変、再配布が可能。クレジット表記不要。
  * 
@@ -838,6 +852,52 @@
  * @option 中央
  * @value center
  * @default
+ *
+ * @command loadBoard
+ * @text 盤面セットの読込
+ * @desc 盤面の画像とカードを配置し、連番アニメをSequenceControllerで再生します。
+ *
+ * @arg fileName
+ * @text 盤面セット名
+ * @type string
+ * @desc data/CardPictures 内のファイル名（拡張子省略可）
+ * @default board01
+ *
+ * @arg scope
+ * @text 読み込む対象
+ * @type select
+ * @option すべて
+ * @value all
+ * @option 背景・画像・連番
+ * @value pictures
+ * @option カード・トークン・フローティング
+ * @value cards
+ * @default all
+ *
+ * @arg allowNonGm
+ * @text GM以外も実行
+ * @desc OFFではFirebaseSyncのGM専用スイッチがONの端末だけが実行します。
+ * @type boolean
+ * @on 実行する
+ * @off 実行しない
+ * @default false
+ *
+ * @arg includeBackground
+ * @text 背景を読み込む
+ * @desc OFFでは背景として登録したピクチャを除外します。通常の画像は対象です。
+ * @type boolean
+ * @on 読み込む
+ * @off 読み込まない
+ * @default true
+ *
+ * @arg overwrite
+ * @text 同じピクチャ番号を上書きする
+ * @desc OFFの場合は、既に使われている番号を飛ばして空き番号だけに配置します。
+ * @type boolean
+ * @on 上書きする
+ * @off 上書きしない
+ * @default true
+ *
  */
 
 /*~struct~SE:
@@ -905,8 +965,10 @@
     let _lastCardRestoreAt = 0;
     let _nextCardZOrder = 1;
     let _isRestoringCardData = false;
+    let _isRestoringFloating = false;
     let _cardRestoreQueue = Promise.resolve();
     const _syncedCardIds = [];
+    const _syncedFloatingIds = new Set();
     const _pendingCardVisibility = {};
 
     function applyPendingCardVisibility(picture) {
@@ -966,21 +1028,94 @@
         const x = picture.x();
         const y = picture.y();
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-        safeFirebaseWrite("フローティング座標の同期", () => ref.set({ x: x, y: y }));
+        // Dragging changes only the coordinates, preserving the definition for late joiners.
+        safeFirebaseWrite("フローティング座標の同期", () => ref.update({ x, y }));
     }
 
     function initializeFloatingSync(picture) {
         const ref = floatingSyncRef(picture);
-        if (ref) {
-            safeFirebaseWrite("フローティング座標の初期化", () =>
-                ref.transaction(current => current || { x: picture.x(), y: picture.y() })
-            );
+        if (!ref) return;
+        const data = {
+            name: picture.name(), x: picture.x(), y: picture.y(), origin: picture.origin(),
+            scaleX: picture.scaleX(), scaleY: picture.scaleY(), opacity: picture.opacity(),
+            blendMode: picture.blendMode(), angle: picture.angle(),
+            caption: picture._floatingCaption, fontSize: picture._floatingFontSize,
+            transparentPixelsNoHit: picture._transparentPixelsNoHit
+        };
+        const seq = picture._isSequence && picture._seqData;
+        if (seq && !seq.finished) {
+            data.name = seq.baseName + String(seq.startIndex).padStart(seq.digits, "0");
+            data.sequence = {
+                defaultWait: seq.defWait, customWaits: (seq.waitsArray || []).join(","),
+                loopCount: seq.loopCount, endDisplay: seq.endDisplay, maxFrames: seq.maxFrames
+            };
         }
+        // Preserve positions stored by the older, coordinates-only protocol.
+        safeFirebaseWrite("フローティングの初期化", () => ref.transaction(current => {
+            if (current && current.name) return current;
+            if (current && Number.isFinite(current.x) && Number.isFinite(current.y)) {
+                return { ...data, x: current.x, y: current.y };
+            }
+            return data;
+        }));
     }
 
     function syncFloatingRemoval(picture) {
+        if (_isRestoringFloating || (gmOnlySwitchId > 0 && !isGm())) return;
         const ref = floatingSyncRef(picture);
-        if (ref) safeFirebaseWrite("フローティング座標の削除", () => ref.remove());
+        if (ref) safeFirebaseWrite("フローティングの削除", () => ref.remove());
+    }
+
+    // Receiving a room snapshot must never republish a creation, move or deletion.
+    function applyFloatingSyncData(entries) {
+        for (const id of _syncedFloatingIds) {
+            if (entries[id]) continue;
+            _syncedFloatingIds.delete(id);
+            if ($gameScreen.picture(id)?._isFloating) {
+                _Game_Screen_erasePicture_Card.call($gameScreen, id);
+            }
+        }
+        for (const [key, data] of Object.entries(entries)) {
+            const id = Number(key);
+            if (!Number.isInteger(id) || id < 1 || id > $gameScreen.maxPictures() ||
+                !data || !Number.isFinite(data.x) || !Number.isFinite(data.y)) continue;
+            let picture = $gameScreen.picture(id);
+            if (picture?._isCard) continue;
+            if (typeof data.name === "string" && data.name && !/[\\:\x00-\x1f]/.test(data.name) &&
+                data.name.split("/").every(s => s && s !== "." && s !== "..") &&
+                [0, 1].includes(data.origin) && [data.scaleX, data.scaleY, data.opacity].every(Number.isFinite) &&
+                [0, 1, 2, 3].includes(data.blendMode)) {
+                if (!picture?._isFloating || picture._floatingSource !== data.name) {
+                    const scale = Graphics.eventScale || 1;
+                    const seq = data.sequence;
+                    if (seq && /\d+$/.test(data.name) && PluginManager._commands["SequenceController:play"]) {
+                        PluginManager.callCommand(null, "SequenceController", "play", {
+                            pictureId: id, file: data.name, origin: data.origin, x: data.x * scale, y: data.y * scale,
+                            scaleX: data.scaleX, scaleY: data.scaleY, opacity: data.opacity, blendMode: data.blendMode,
+                            defaultWait: seq.defaultWait, customWaits: String(seq.customWaits || ""),
+                            loopCount: seq.loopCount, endDisplay: seq.endDisplay, maxFrames: seq.maxFrames
+                        });
+                    } else {
+                        _Game_Screen_showPicture_Card.call($gameScreen, id, data.name, data.origin,
+                            data.x, data.y, data.scaleX, data.scaleY, data.opacity, data.blendMode);
+                    }
+                    picture = $gameScreen.picture(id);
+                    picture._pictureId = id;
+                    picture._isFloating = true;
+                    picture._isCard = false;
+                    picture._floatingSource = data.name;
+                    picture._angle = Number(data.angle) || 0;
+                }
+                picture._floatingCaption = String(data.caption || "");
+                picture._floatingFontSize = Number(data.fontSize) || 26;
+                picture._transparentPixelsNoHit = !!data.transparentPixelsNoHit;
+                _syncedFloatingIds.add(id);
+            }
+            if (picture?._isFloating) {
+                picture._x = data.x;
+                picture._y = data.y;
+            }
+        }
     }
 
     function cardData(picture) {
@@ -1238,6 +1373,9 @@
 
     const _Game_Interpreter_updateWaitMode_CardPicture = Game_Interpreter.prototype.updateWaitMode;
     Game_Interpreter.prototype.updateWaitMode = function() {
+        if (this._waitMode === "cardPictureBoard") {
+            return updateBoardLoad(this);
+        }
         if (this._waitMode === "cardPictureRestore") {
             if (this._cardRestorePending) return true;
             this._waitMode = "";
@@ -1302,12 +1440,19 @@
             }
             syncCardRemoval(oldPicture);
         }
-        if (oldPicture && oldPicture._isFloating) {
+        if (oldPicture && oldPicture._isFloating && !_isRestoringCardData) {
             syncFloatingRemoval(oldPicture);
         }
         _Game_Screen_showPicture_Card.call(
             this, pictureId, name, origin, x, y, scaleX, scaleY, opacity, blendMode
         );
+    };
+
+    const _Game_Screen_erasePicture_Card = Game_Screen.prototype.erasePicture;
+    Game_Screen.prototype.erasePicture = function(pictureId) {
+        const picture = this.picture(pictureId);
+        _Game_Screen_erasePicture_Card.call(this, pictureId);
+        if (picture?._isFloating) syncFloatingRemoval(picture);
     };
 
     function nextCardZOrder() {
@@ -1441,14 +1586,12 @@
         };
         _cardSyncRoomRef.child("cards").on("value", _cardSyncListener);
         _floatingSyncListener = snapshot => {
-            const positions = snapshot.val() || {};
-            Object.keys(positions).forEach(id => {
-                const picture = $gameScreen.picture(Number(id));
-                const position = positions[id];
-                if (!picture || !picture._isFloating || !position) return;
-                if (Number.isFinite(Number(position.x))) picture._x = Number(position.x);
-                if (Number.isFinite(Number(position.y))) picture._y = Number(position.y);
-            });
+            _isRestoringFloating = true;
+            try {
+                applyFloatingSyncData(snapshot.val() || {});
+            } finally {
+                _isRestoringFloating = false;
+            }
         };
         _cardSyncRoomRef.child("floating_pictures").on("value", _floatingSyncListener);
         _cardRestoreListener = snapshot => {
@@ -1599,6 +1742,155 @@
         this._hoverCount = (this._hoverCount || 0) + 1;
         if (this._hoverCount >= captionHoverDelay) this.showTooltip();
     };
+
+    // Validate the entire set before showing anything or starting a sync transaction.
+    function boardPictures(board, scope, includeBackground) {
+        const check = (ok, message) => { if (!ok) throw new Error(message); };
+        const validPath = s => typeof s === "string" && !/[\\:\x00-\x1f]/.test(s) &&
+            s.split("/").every(part => part && part !== "." && part !== "..");
+        check(board && board.format === "MZMurderBoard" && board.version === 1 &&
+            Array.isArray(board.items) && Array.isArray(board.cards), "未対応の盤面データです");
+        check(["all", "cards", "pictures"].includes(scope), "読み込む対象が不正です");
+        const cards = new Map();
+        for (const card of board.cards) {
+            check(card.key && !cards.has(card.key) && validPath(card.back) &&
+                validPath(card.args.frontImage), "カードのキーまたは画像が不正です");
+            for (const field of ["seToFront", "seToBack"]) {
+                const se = JSON.parse(card.args[field] || "{}");
+                check(se && typeof se === "object" && (!se.name || validPath(se.name)), "SEが不正です");
+            }
+            cards.set(card.key, card);
+        }
+        const ids = new Set();
+        const result = [];
+        for (const item of board.items) {
+            const { id, kind, origin, x, y, scaleX, scaleY, opacity, blendMode } = item;
+            const label = "ピクチャ #" + id;
+            check(Number.isInteger(id) && id >= 1 && id <= $gameScreen.maxPictures() &&
+                !ids.has(id), label + " の番号が重複または範囲外です");
+            ids.add(id);
+            check(["background", "picture", "floating", "card", "token"].includes(kind) &&
+                [0, 1].includes(origin) && [x, y, scaleX, scaleY, opacity].every(Number.isFinite) &&
+                scaleX > 0 && scaleY > 0 && opacity >= 0 && opacity <= 255 &&
+                [0, 1, 2, 3].includes(blendMode), label + " の配置が不正です");
+            const card = kind === "card" ? cards.get(item.card) : null;
+            const image = kind === "card" ? card && card.back : item.image;
+            const args = { ...(card ? card.args : item.args), pictureId: String(id) };
+            check(validPath(image) && (kind !== "token" || validPath(args.usedImage)) &&
+                Object.values(args).every(value => typeof value === "string"), label + " の画像または設定が不正です");
+            const synced = kind === "card" || kind === "token";
+            let play = null;
+            if (item.sequence != null) {
+                const { defaultWait, customWaits, loopCount, endDisplay, maxFrames } = item.sequence;
+                const suffix = image.match(/[0-9]+$/);
+                const waits = typeof customWaits === "string" && customWaits.trim();
+                const validWaits = s => !s || s.split(",").every(n =>
+                    /^\d+$/.test(n.trim()) && Number.isSafeInteger(Number(n)));
+                check(!synced && suffix && Number.isSafeInteger(Number(suffix[0]) + maxFrames - 1) &&
+                    Number.isSafeInteger(defaultWait) && defaultWait >= 1 &&
+                    Number.isSafeInteger(maxFrames) && maxFrames >= 1 &&
+                    Number.isSafeInteger(loopCount) && loopCount >= 0 &&
+                    ["first", "last", "erase"].includes(endDisplay) && typeof waits === "string" &&
+                    validWaits(waits.startsWith("[") && waits.endsWith("]") ? waits.slice(1, -1).trim() : waits),
+                    label + " の連番画像または再生設定が不正です");
+                // The play command owns showPicture and converts screen coordinates itself.
+                play = { pictureId: String(id), file: image, origin: String(origin),
+                    x: String(x), y: String(y), scaleX: String(scaleX), scaleY: String(scaleY),
+                    opacity: String(opacity), blendMode: String(blendMode), defaultWait: String(defaultWait),
+                    customWaits, loopCount: String(loopCount), endDisplay, maxFrames: String(maxFrames) };
+            }
+            if (!includeBackground && kind === "background") continue;
+            if (scope !== "all" && (synced || kind === "floating") !== (scope === "cards")) continue;
+            // Explicit screen coordinates (mode 2). FixScreenSize converts them once.
+            result.push({ kind, args, play, params: [id, image, origin, 0, x, y, scaleX, scaleY, opacity, blendMode, 2] });
+        }
+        return result;
+    }
+
+    // Apply only on the owning interpreter's next update, never from a stale XHR callback.
+    const boardRequests = new WeakMap();
+    function requestBoard(request, file, legacy = false) {
+        const folder = legacy ? "data/MurderBoards/" : "data/CardPictures/";
+        request.path = folder + file + ".json";
+        const xhr = new XMLHttpRequest();
+        xhr.open("GET", folder + encodeURIComponent(file) + ".json");
+        xhr.overrideMimeType("application/json");
+        xhr.timeout = 15000;
+        const missing = () => {
+            if (!legacy) requestBoard(request, file, true);
+            else request.pending = false;
+        };
+        xhr.onload = () => {
+            if (xhr.status === 404 || (xhr.status === 0 && !xhr.responseText)) return missing();
+            if (xhr.status < 400) request.text = xhr.responseText;
+            request.pending = false;
+        };
+        // Local file requests signal a missing file through onerror.
+        xhr.onerror = () => {
+            if (location.protocol === "file:") missing();
+            else request.pending = false;
+        };
+        xhr.ontimeout = xhr.onabort = () => { request.pending = false; };
+        xhr.send();
+    }
+    function updateBoardLoad(interpreter) {
+        const { file, scope, overwrite, allowNonGm, includeBackground } = interpreter._cardBoard;
+        if (!allowNonGm && !isGm()) {
+            boardRequests.delete(interpreter);
+            delete interpreter._cardBoard;
+            interpreter._waitMode = "";
+            return false;
+        }
+        let request = boardRequests.get(interpreter);
+        if (!request || request.source !== interpreter._cardBoard) {
+            request = { source: interpreter._cardBoard, pending: true };
+            boardRequests.set(interpreter, request);
+            requestBoard(request, file);
+        }
+        if (request.pending) return true;
+        boardRequests.delete(interpreter);
+        interpreter._waitMode = "";
+        delete interpreter._cardBoard;
+        try {
+            if (!request.text) throw new Error("盤面を読み込めません。data/CardPictures/ にエクスポートしてください");
+            const pictures = boardPictures(JSON.parse(request.text.replace(/^\uFEFF/, "")), scope, includeBackground !== false);
+            if (pictures.some(p => p.play && (overwrite || !$gameScreen.picture(p.params[0]))) &&
+                typeof PluginManager._commands["SequenceController:play"] !== "function") {
+                throw new Error("連番アニメには SequenceController.js を導入して有効にしてください");
+            }
+            for (const { kind, params, args, play } of pictures) {
+                const id = params[0];
+                const old = $gameScreen.picture(id);
+                if (old && !overwrite) continue;
+                // Only a connected room needs GM authorization to replace a card.
+                // Online, showPicture handles removal of the old synchronized state.
+                if (old && old._isCard && !cardSyncRef(old)) $gameScreen.erasePicture(id);
+                if (play) PluginManager.callCommand(interpreter, "SequenceController", "play", play);
+                else interpreter.command231(params);
+                // showPicture may have refused a non-GM replacement.
+                if (old && $gameScreen.picture(id) === old) continue;
+                if (kind === "card") PluginManager.callCommand(interpreter, pluginName, "makeCard", args);
+                if (kind === "token") makePictureToken(args);
+                if (kind === "floating") makeFloatingPicture(args);
+            }
+            refreshCardOrder();
+        } catch (error) {
+            throw new Error("CardPicture: " + request.path + " — " + error.message);
+        }
+        return false;
+    }
+
+    PluginManager.registerCommand(pluginName, "loadBoard", function(args) {
+        const allowNonGm = String(args.allowNonGm) === "true";
+        if (!allowNonGm && !isGm()) return;
+        const file = String(args.fileName || "").trim().replace(/\.json$/i, "");
+        if (!file || /[\\/:*?"<>|\x00-\x1f]/.test(file) || /[. ]$/.test(file)) {
+            throw new Error("CardPicture: 盤面セット名が不正です");
+        }
+        this._cardBoard = { file, scope: args.scope || "all", allowNonGm,
+            includeBackground: String(args.includeBackground) !== "false", overwrite: String(args.overwrite) !== "false" };
+        this.setWaitMode("cardPictureBoard");
+    });
 
     PluginManager.registerCommand(pluginName, "makeCard", args => {
         const picture = $gameScreen.picture(Number(args.pictureId));
@@ -1763,6 +2055,7 @@
         picture._pictureId = Number(args.pictureId);
         picture._isCard = false;
         picture._isFloating = true;
+        picture._floatingSource = picture.name();
         picture._transparentPixelsNoHit = args.transparentPixelsNoHit === "true";
         picture._floatingCaption = formatCaption(
             args.caption || "", Number(args.maxLineChars || 20)
